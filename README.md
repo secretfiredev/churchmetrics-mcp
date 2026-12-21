@@ -1,0 +1,244 @@
+# Church Metrics MCP server
+
+Let Claude read your church's [Church Metrics](https://churchmetrics.com) numbers and answer questions about them: how this weekend compares with last weekend or last year, where attendance and giving are heading, how you're doing against your goals, and whether everyone has entered their numbers.
+
+Each church runs its own copy on its own free Cloudflare account. Your Church Metrics key stays in your Cloudflare account, and only the GitHub accounts you approve can connect.
+
+It's **read-only**. The server can't create, change or delete anything in Church Metrics.
+
+Free and open source from [Secret Fire](https://secretfire.io), under the Apache 2.0 license. It isn't made or endorsed by Church Metrics.
+
+## What Claude can do with it
+
+Every tool only reads. They fall into three groups.
+
+**How your church is set up**
+
+| Tool | What it does |
+| --- | --- |
+| `list_campuses` | Your campuses, with their ids, regions and time zones |
+| `list_categories` | What you track (adult attendance, kids, giving, salvations...) and each category's kind |
+| `list_regions` | Your regions and the campuses in each, if you use regions |
+| `list_events` | Your events, such as Easter or Christmas Eve |
+| `list_service_times` | Each campus's service schedule, including upcoming event services |
+| `get_organization` | Your church's name, currency and city |
+
+**The numbers**
+
+| Tool | What it does |
+| --- | --- |
+| `get_records` | Every number entered between two dates, with totals by campus and category |
+| `get_record` | One record by its id |
+| `get_goals` | The goals you've set in Church Metrics (it calls them projections) |
+
+**Answers**
+
+| Tool | What it does |
+| --- | --- |
+| `compare_weekends` | One weekend against the weekend before, the same weekend last year, the 4-week average, or any other weekend, by campus and region |
+| `weekly_trend` | Weekly totals over up to two years, with a rolling 4-week average, highs and lows, and whether numbers are rising or falling, by campus, region or category |
+| `compare_periods` | The weekly average over a season against the same season last year or the one before ("this fall against last fall") |
+| `goal_progress` | Actual numbers against your goals, by campus and category |
+| `check_data_entry` | Which campuses haven't entered numbers, which have fewer services or categories than usual, and values that look like typos |
+| `calculate_ratio` | One category divided by another: giving per attender, kids as a share of adults, baptisms per 100 |
+| `event_history` | One event, such as Easter, each year it was held |
+
+Every answer tool works for any category, not only attendance: ask about giving, baptisms or salvations the same way.
+
+Things you can ask:
+
+- "How did attendance this weekend compare with last weekend, and with the same weekend last year?"
+- "Is anyone missing numbers for this weekend? Anything look like a typo?"
+- "Show me the last six months of attendance by campus. Which campuses are growing?"
+- "How is this fall going compared with last fall?"
+- "Are we on track for our attendance goals this quarter?"
+- "What's our giving per adult attender this year, by campus?"
+- "How has Easter attendance changed over the last five years?"
+
+### Optional tools
+
+Two sets of tools are off unless you turn them on:
+
+- **Service notes** (`get_notes`): the free-text notes staff type for each service, such as "snowstorm" or "baptism Sunday". They help explain a rise or drop, but they can name people or include pastoral details, so think about who can connect before you turn them on.
+- **Group accounts** (`group_list_churches`, `group_list_tags`, `group_get_records`): for church-plant networks and denominations with a Church Metrics group account. They do nothing for a single church.
+
+To turn one on, change `"false"` to `"true"` for `ENABLE_NOTES` or `ENABLE_GROUP_TOOLS` in the `vars` section of `wrangler.jsonc`, then deploy again with `npx wrangler deploy`.
+
+## Set it up (about 45 minutes)
+
+You'll need:
+
+- A **Church Metrics admin account**. Only admins have API keys. We suggest a separate admin login just for this server, such as `api@yourchurch.org`, so you can turn it off without affecting a real person.
+- A free **Cloudflare account**: [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+- A **GitHub account** for each person who will connect. Free accounts are fine.
+- **Node.js 20 or newer** on the computer you set it up from: [nodejs.org](https://nodejs.org).
+
+### 1. Get your Church Metrics API key
+
+Sign in to Church Metrics as the admin account, open your profile page, and copy the API key there. Keep it somewhere safe for step 4. Don't email it or paste it into a chat.
+
+### 2. Deploy the server to Cloudflare
+
+Download this project, open a terminal in its folder, and run:
+
+```bash
+npm install
+```
+
+```bash
+npx wrangler login
+```
+
+```bash
+npx wrangler deploy
+```
+
+`wrangler login` opens a browser so you can sign in to Cloudflare. `wrangler deploy` creates the server and the storage it needs, then prints its address, which looks like this:
+
+```
+https://churchmetrics-mcp.your-subdomain.workers.dev
+```
+
+That's your **server address**. Open it in a browser: you should see a short page about the server. It can't do anything yet, because it has no keys.
+
+### 3. Create a GitHub sign-in for your server
+
+This lets people sign in with GitHub. It doesn't give the server access to anyone's code.
+
+1. Go to [github.com/settings/developers](https://github.com/settings/developers) and choose **New OAuth App**. (To have your church's GitHub organization own it instead, use the organization's **Settings → Developer settings → OAuth Apps**.)
+2. Fill in:
+   - **Application name:** `Church Metrics for Claude` (anything you like)
+   - **Homepage URL:** your server address
+   - **Authorization callback URL:** your server address followed by `/callback`, for example `https://churchmetrics-mcp.your-subdomain.workers.dev/callback`
+3. Choose **Register application**.
+4. Copy the **Client ID**.
+5. Choose **Generate a new client secret** and copy it. GitHub only shows it once.
+
+### 4. Add your keys to Cloudflare
+
+Run each command below. Each one asks you to type or paste the value, and stores it encrypted in your Cloudflare account. Nothing is saved in this folder.
+
+```bash
+npx wrangler secret put CM_EMAIL
+```
+
+The Church Metrics admin's email address.
+
+```bash
+npx wrangler secret put CM_API_KEY
+```
+
+The API key from step 1.
+
+```bash
+npx wrangler secret put GITHUB_CLIENT_ID
+```
+
+```bash
+npx wrangler secret put GITHUB_CLIENT_SECRET
+```
+
+The two values from step 3.
+
+```bash
+npx wrangler secret put ALLOWED_GITHUB_USERS
+```
+
+The GitHub usernames allowed to connect, separated by commas, for example `pastor-jane, ops-sam`. Anyone not on this list is turned away after signing in. If the list is empty, nobody can connect.
+
+### 5. Connect Claude
+
+In Claude, open **Settings → Connectors**, choose **Add custom connector**, and enter your server address followed by `/mcp`:
+
+```
+https://churchmetrics-mcp.your-subdomain.workers.dev/mcp
+```
+
+Claude asks you to approve the connection, then sends you to GitHub to sign in. After that, ask Claude something like "List our campuses in Church Metrics" to check it works.
+
+On a Claude Team or Enterprise plan, an owner may need to add the connector for your organization first.
+
+In Claude Code:
+
+```bash
+claude mcp add --transport http churchmetrics https://churchmetrics-mcp.your-subdomain.workers.dev/mcp
+```
+
+Then run `/mcp` in Claude Code to sign in.
+
+### A weekly attendance report
+
+Once it's connected, you can create a scheduled task in Claude that runs every Monday morning with a prompt like this:
+
+> Use Church Metrics to write this week's attendance report for our leadership team. First check that every campus has entered its numbers and flag anything that looks like a typo. Then compare this past weekend with the weekend before and with the same weekend last year, by campus, and say how we're doing against our attendance goals if we have any. Keep it short: the total, each campus's change, anything missing, and any special events.
+
+A sign-in lasts as long as it's used at least once every 30 days, so a weekly task keeps it alive.
+
+## Managing access
+
+- **Add or remove someone:** run `npx wrangler secret put ALLOWED_GITHUB_USERS` again with the new list. It takes effect at once. Someone you remove is cut off on their next request, even if they're already connected.
+- **Change the Church Metrics key:** reset it in Church Metrics, then run `npx wrangler secret put CM_API_KEY` with the new one.
+- **Sign everyone out:** in the Cloudflare dashboard, open **Storage & Databases → Workers KV**, open the namespace whose name starts with `churchmetrics-mcp`, and delete its entries. Everyone signs in again next time.
+- **Turn it off:** delete the Worker from **Workers & Pages** in the Cloudflare dashboard, and delete the OAuth app in GitHub.
+
+You can also change any secret in the Cloudflare dashboard under **Workers & Pages → churchmetrics-mcp → Settings → Variables and Secrets**.
+
+## How the numbers are counted
+
+- A weekend is the Saturday and Sunday ending on a given Sunday, by each campus's own time zone.
+- Church Metrics numbers each week (its "week reference"). The tools line those numbers up with dates using your own records, then count each week the way Church Metrics does, so a Saturday night service counts toward the Sunday after it. "Last year" means 52 weeks earlier, so it's always the same weekend of the year.
+- By default it adds up every category whose kind is **Attendance**. If one of your categories already includes another (a "Total" that includes "Kids", say), pass the categories you want, or ask Claude to use only certain ones. The tool says which categories it added up.
+- Special event services (Easter, Christmas Eve) count when Church Metrics marks them as replacing a regular service. Other events are left out and listed in the notes. Ask Claude to include all events if you want them counted.
+- The total change counts only campuses with numbers on both weekends, so a campus that hasn't entered its numbers yet doesn't look like a drop. Trends flag weeks where fewer campuses reported, and period comparisons use weekly averages, so a missing week doesn't drag the average down.
+- Goal progress compares only weeks that have both a goal and numbers.
+- The typo check compares each number with the median for the same campus and category over the weeks before, and flags anything under 40% or over 2.5 times that.
+
+If your numbers don't match what you see in Church Metrics, please [open an issue](../../issues) with what you expected. Leave out your API key and any personal details.
+
+## Limits and costs
+
+Everything here fits Cloudflare's free plan:
+
+- 100,000 requests a day. A question in Claude uses a handful.
+- Each tool call can make up to 40 requests to Church Metrics. A long trend across many campuses and categories may hit that; the tool says so and suggests a shorter range or one campus or category.
+- The free plan allows 10 milliseconds of computing time per request. Most questions fit easily. A two-year trend for a large multisite church might not; if a tool fails with a Cloudflare error, ask for a shorter range, or move to the Workers Paid plan ($5 a month), which allows far more.
+- Church Metrics allows 5,000 API requests an hour per account.
+- Sign-ins are stored in Workers KV, which allows 1,000 writes a day on the free plan. Each sign-in and each hourly token refresh uses a few, which is plenty for a church staff.
+
+## Security
+
+- The Church Metrics email and API key are Cloudflare secrets. They aren't in the code, in this repository, or sent to Claude.
+- The server only sends `GET` requests to Church Metrics, and only to `churchmetrics.com`.
+- It never reads your Church Metrics users list, and it leaves out your church's street address and phone number.
+- Service notes are off unless you turn them on.
+- Sign-in uses OAuth 2.1 with PKCE through [Cloudflare's OAuth provider library](https://github.com/cloudflare/workers-oauth-provider). Claude gets a token for this server only; it never sees your GitHub or Church Metrics credentials.
+- The server asks GitHub only for your public profile, uses it once to learn your username, and doesn't keep the GitHub token.
+- The allowlist is checked at sign-in, on every request and on every token refresh.
+
+To report a security problem, use **Report a vulnerability** on this repository's **Security** tab instead of opening a public issue.
+
+## For developers
+
+```bash
+npm test           # unit tests and an end-to-end sign-in test, all local
+npm run typecheck
+```
+
+To run the server on your computer, copy `.dev.vars.example` to `.dev.vars`, fill it in, and run `npm run dev`. Local sign-in needs a second GitHub OAuth app whose callback URL is `http://localhost:8787/callback`. `.dev.vars` is ignored by git; never commit it.
+
+The code:
+
+- `src/index.ts`: the Worker. One Worker is both the sign-in server and the MCP server.
+- `src/auth.ts`: the approval page, GitHub sign-in and the allowlist.
+- `src/server.ts`: the MCP tools and their descriptions.
+- `src/tools/`: what each tool does, one file per group of tools.
+- `src/analytics.ts`: the calculations (totals, averages, trends, typo checks). It doesn't call the API, so other front ends can reuse it.
+- `src/weeks.ts`: lines Church Metrics' week numbers up with dates.
+- `src/churchmetrics.ts`: a small read-only Church Metrics API client.
+- `src/time.ts`: time zones and weekend dates.
+
+Contributions are welcome. New tools should stay read-only.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -1,0 +1,22 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "churchmetrics-mcp",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-18",
+	// global_fetch_strictly_public: the sign-in server fetches client metadata documents
+	// from URLs that clients supply, so it must never reach private addresses.
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"workers_dev": true,
+	// Version URLs would be a second address for the same server; tokens are bound to one.
+	"preview_urls": false,
+	"observability": { "enabled": true },
+	// Sign-in grants and tokens. Wrangler and the Deploy button create this namespace on
+	// the first deploy, so no id is needed here.
+	"kv_namespaces": [{ "binding": "OAUTH_KV" }],
+	// Optional tools, off by default. Set to "true" to turn one on, then deploy again.
+	// ENABLE_NOTES adds get_notes: notes are free text and may name people.
+	// ENABLE_GROUP_TOOLS adds tools for Church Metrics group accounts (networks, denominations).
+	"vars": { "ENABLE_NOTES": "false", "ENABLE_GROUP_TOOLS": "false" }
+	// Secrets (never put them in this file): CM_EMAIL, CM_API_KEY, GITHUB_CLIENT_ID,
+	// GITHUB_CLIENT_SECRET, ALLOWED_GITHUB_USERS. See README.md.
+}

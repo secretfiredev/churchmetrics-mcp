@@ -1,0 +1,9 @@
+# The email address of a Church Metrics admin account
+CM_EMAIL=
+# That admin's personal API key, from their Church Metrics profile page
+CM_API_KEY=
+# From the GitHub OAuth app you create for this server
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+# GitHub usernames allowed to connect, separated by commas
+ALLOWED_GITHUB_USERS=
