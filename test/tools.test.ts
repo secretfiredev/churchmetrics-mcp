@@ -544,3 +544,50 @@ describe("group accounts", () => {
 		expect((await groupListTags(client)).tags).toEqual([{ id: 3, name: "Plants", church_ids: [8, 9] }]);
 	});
 });
+
+describe("hiding giving", () => {
+	function hidingClient(input: Parameters<typeof fakeChurchMetrics>[0]) {
+		const fake = fakeChurchMetrics(input);
+		return { client: new ChurchMetricsClient({ email: "a@b.c", apiKey: "k", fetch: fake.fetch, hideGiving: true }), fake };
+	}
+
+	it("leaves giving categories out and says so", async () => {
+		const { client } = hidingClient([]);
+		const result = await listCategories(client);
+		expect(result.categories.map((c) => c.name)).toEqual(["Adult Attendance", "Kids Attendance"]);
+		expect(result.note).toMatch(/leave giving out/);
+	});
+
+	it("leaves giving numbers, single records and goals out of every tool", async () => {
+		const giving = data.find((r) => r.category.id === 20)!;
+		const { client } = hidingClient({ records: data, projections: [projection(50, 1, 20, 9000), projection(50, 1, 10, 300)] });
+
+		const records = await getRecords(client, { start_date: "2026-12-01", end_date: "2026-12-31" });
+		expect(records.records.some((r) => r.category === "Giving")).toBe(false);
+		expect(records.record_count).toBe(8);
+
+		await expect(getRecord(client, { record_id: giving.id })).rejects.toThrow(/could not find/);
+		await expect(
+			calculateRatio(client, { numerator_category_ids: [20], denominator_category_ids: [10], end_date: "2026-12-13" }),
+		).rejects.toThrow(/Unknown category id: 20/);
+
+		const goalsResult = await getProjections(client, { end_date: "2026-12-13", weeks: 1 });
+		expect(goalsResult.goals.map((g) => g.category)).toEqual(["Adult Attendance"]);
+
+		const check = await checkDataEntry(client, { weekend_date: "2026-12-13" });
+		expect(check.categories_checked).toBe(2);
+	});
+
+	it("recognises giving by currency format when a record doesn't say its kind", async () => {
+		const unlabeled = { ...sunday(50, 1, 20, 100), category: { id: 77, name: "Online", format: "currency" } };
+		const { client } = hidingClient([unlabeled, sunday(50, 1, 10, 300)]);
+		const records = await getRecords(client, { start_date: "2026-12-13", end_date: "2026-12-13" });
+		expect(records.records.map((r) => r.category)).toEqual(["Adult Attendance"]);
+	});
+
+	it("asks Church Metrics for the category list only once per call", async () => {
+		const { client, fake } = hidingClient(data);
+		await compareWeekends(client, { weekend_date: "2026-12-13" });
+		expect(fake.calls.filter((c) => c.url.pathname.endsWith("categories.json"))).toHaveLength(1);
+	});
+});

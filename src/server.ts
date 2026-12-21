@@ -72,6 +72,8 @@ export interface ServerEnv {
 	ENABLE_NOTES?: string;
 	// "true" turns on the tools for Church Metrics group accounts (networks, denominations).
 	ENABLE_GROUP_TOOLS?: string;
+	// "true" leaves giving out of every tool.
+	HIDE_GIVING?: string;
 }
 
 export function isOn(value: string | undefined): boolean {
@@ -83,7 +85,12 @@ export function createServer(env: ServerEnv, fetchImpl?: typeof fetch): McpServe
 
 	// A new client for every tool call, so each call gets its own request budget.
 	const client = () =>
-		new ChurchMetricsClient({ email: env.CM_EMAIL, apiKey: env.CM_API_KEY, fetch: fetchImpl });
+		new ChurchMetricsClient({
+			email: env.CM_EMAIL,
+			apiKey: env.CM_API_KEY,
+			fetch: fetchImpl,
+			hideGiving: isOn(env.HIDE_GIVING),
+		});
 
 	// ---------- how the church is set up ----------
 

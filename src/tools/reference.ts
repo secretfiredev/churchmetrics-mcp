@@ -37,7 +37,14 @@ export async function listCategories(client: ChurchMetricsClient) {
 		kind: category.kind ?? null,
 		format: category.format,
 	}));
-	return { categories, count: categories.length, ...(truncated ? truncatedWarning("category") : {}) };
+	return {
+		categories,
+		count: categories.length,
+		...(client.hidesGiving
+			? { note: "This server is set up to leave giving out, so giving categories and numbers aren't available." }
+			: {}),
+		...(truncated ? truncatedWarning("category") : {}),
+	};
 }
 
 // ---------- list_regions ----------

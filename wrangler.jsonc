@@ -9,14 +9,21 @@
 	"workers_dev": true,
 	// Version URLs would be a second address for the same server; tokens are bound to one.
 	"preview_urls": false,
-	"observability": { "enabled": true },
+	// Keeps error logs, in the church's own Cloudflare account, for troubleshooting. Per-request
+	// logs are off: they record request headers and visitors' IP addresses, which aren't needed.
+	"observability": {
+		"enabled": true,
+		"redact_query_string": true,
+		"logs": { "enabled": true, "invocation_logs": false }
+	},
 	// Sign-in grants and tokens. Wrangler and the Deploy button create this namespace on
 	// the first deploy, so no id is needed here.
-	"kv_namespaces": [{ "binding": "OAUTH_KV" }],
-	// Optional tools, off by default. Set to "true" to turn one on, then deploy again.
+	"kv_namespaces": [{ "binding": "OAUTH_KV" }]
+	// Optional settings, all off unless set to "true" with `npx wrangler secret put <NAME>`.
+	// They're set like secrets so they survive updates and never clash with `git pull`.
 	// ENABLE_NOTES adds get_notes: notes are free text and may name people.
 	// ENABLE_GROUP_TOOLS adds tools for Church Metrics group accounts (networks, denominations).
-	"vars": { "ENABLE_NOTES": "false", "ENABLE_GROUP_TOOLS": "false" }
+	// HIDE_GIVING leaves giving out of every tool, for churches that limit who sees it.
 	// Secrets (never put them in this file): CM_EMAIL, CM_API_KEY, GITHUB_CLIENT_ID,
 	// GITHUB_CLIENT_SECRET, ALLOWED_GITHUB_USERS. See README.md.
 }

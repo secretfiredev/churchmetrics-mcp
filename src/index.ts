@@ -22,6 +22,7 @@ export interface Env {
 	ALLOWED_GITHUB_USERS?: string;
 	ENABLE_NOTES?: string;
 	ENABLE_GROUP_TOOLS?: string;
+	HIDE_GIVING?: string;
 }
 
 const DAY = 86_400;

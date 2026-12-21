@@ -238,7 +238,7 @@ describe("worker", () => {
 		expect(churchMetricsCalls).toBe(2); // campuses and regions
 	});
 
-	it("adds the notes and group tools only when a church turns them on", async () => {
+	it("adds the notes and group tools, and hides giving, only when a church turns them on", async () => {
 		const { access_token } = await getTokens();
 		const on = { ENABLE_NOTES: "true", ENABLE_GROUP_TOOLS: "true" };
 		const list = await rpc(access_token, "tools/list", {}, on);
@@ -247,6 +247,9 @@ describe("worker", () => {
 			[...CORE_TOOLS, "get_notes", "group_get_records", "group_list_churches", "group_list_tags"].sort(),
 		);
 		expect(names.every((t) => t.annotations?.readOnlyHint)).toBe(true);
+
+		const hidden = await rpc(access_token, "tools/call", { name: "list_categories", arguments: {} }, { HIDE_GIVING: "true" });
+		expect(JSON.parse(hidden.body.result.content[0].text).count).toBe(2);
 
 		const off = await rpc(access_token, "tools/list", {}, { ENABLE_NOTES: "false" });
 		expect((off.body.result.tools as { name: string }[]).some((t) => t.name === "get_notes")).toBe(false);

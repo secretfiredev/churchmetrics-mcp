@@ -1,0 +1,13 @@
+# Keeps the server's packages current. Security fixes come as soon as GitHub knows of a
+# problem; routine updates come once a month, grouped into one pull request.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]

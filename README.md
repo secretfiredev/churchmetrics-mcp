@@ -57,12 +57,20 @@ Things you can ask:
 
 ### Optional tools
 
-Two sets of tools are off unless you turn them on:
+Two sets of tools are off unless you turn them on, and one switch hides data:
 
 - **Service notes** (`get_notes`): the free-text notes staff type for each service, such as "snowstorm" or "baptism Sunday". They help explain a rise or drop, but they can name people or include pastoral details, so think about who can connect before you turn them on.
 - **Group accounts** (`group_list_churches`, `group_list_tags`, `group_get_records`): for church-plant networks and denominations with a Church Metrics group account. They do nothing for a single church.
 
-To turn one on, change `"false"` to `"true"` for `ENABLE_NOTES` or `ENABLE_GROUP_TOOLS` in the `vars` section of `wrangler.jsonc`, then deploy again with `npx wrangler deploy`.
+- **Hide giving** (`HIDE_GIVING`): leaves every giving category (any category whose kind is Contributions, or that's shown as currency) out of every tool, with its numbers and goals. Use it if your church limits who sees giving, so you can connect staff for attendance only.
+
+To turn one on, run the matching command from the project folder and type `true` when it asks for the value. It takes effect within a minute; you don't need to deploy again.
+
+```bash
+npx wrangler secret put HIDE_GIVING
+```
+
+Use `ENABLE_NOTES` or `ENABLE_GROUP_TOOLS` in place of `HIDE_GIVING` for the others. To turn one off again, run `npx wrangler secret delete` with its name. They're set like your keys so that they survive updates.
 
 ## Set it up (about 45 minutes)
 
@@ -72,6 +80,7 @@ You'll need:
 - A free **Cloudflare account**: [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
 - A **GitHub account** for each person who will connect. Free accounts are fine.
 - **Node.js 20 or newer** on the computer you set it up from: [nodejs.org](https://nodejs.org).
+- **Git**, to download the project and get updates later. Macs offer to install it the first time you run a `git` command; on Windows, get it from [git-scm.com](https://git-scm.com).
 
 ### 1. Get your Church Metrics API key
 
@@ -79,7 +88,19 @@ Sign in to Church Metrics as the admin account, open your profile page, and copy
 
 ### 2. Deploy the server to Cloudflare
 
-Download this project, open a terminal in its folder, and run:
+Open a terminal and download the project:
+
+```bash
+git clone https://github.com/secretfiredev/churchmetrics-mcp.git
+```
+
+```bash
+cd churchmetrics-mcp
+```
+
+(Without Git, you can choose **Code → Download ZIP** on this page, unzip it, and open a terminal in that folder instead. You'll need Git to get updates easily, though.)
+
+Then run:
 
 ```bash
 npm install
@@ -174,6 +195,24 @@ Once it's connected, you can create a scheduled task in Claude that runs every M
 
 A sign-in lasts as long as it's used at least once every 30 days, so a weekly task keeps it alive.
 
+## Updating
+
+When a new version comes out, open a terminal in the project folder and run:
+
+```bash
+git pull
+```
+
+```bash
+npm install
+```
+
+```bash
+npx wrangler deploy
+```
+
+Your keys and optional settings stay in Cloudflare, so you don't enter them again. To hear about new versions, choose **Watch → Custom → Releases** at the top of this page.
+
 ## Managing access
 
 - **Add or remove someone:** run `npx wrangler secret put ALLOWED_GITHUB_USERS` again with the new list. It takes effect at once. Someone you remove is cut off on their next request, even if they're already connected.
@@ -205,12 +244,24 @@ Everything here fits Cloudflare's free plan:
 - Church Metrics allows 5,000 API requests an hour per account.
 - Sign-ins are stored in Workers KV, which allows 1,000 writes a day on the free plan. Each sign-in and each hourly token refresh uses a few, which is plenty for a church staff.
 
+## Your data
+
+What a church's own copy of this server keeps, and where:
+
+- **Your Church Metrics numbers aren't stored.** The server fetches them from Church Metrics when Claude asks a question, works out the answer, and forgets them.
+- **Sign-in records are stored** in Workers KV in your Cloudflare account: which GitHub usernames have connected, and the tokens Claude uses. They expire after 30 days without use.
+- **Error logs** stay in your Cloudflare account for a few days, for troubleshooting. They contain error messages, never your API key or your numbers. Per-request logs, which would record visitors' IP addresses, are turned off.
+- **Secret Fire sees nothing.** The server runs in your Cloudflare account, not ours, and sends nothing to Secret Fire.
+- **Claude sees the answers.** When Claude uses a tool, the results go to Anthropic as part of your conversation, under your Claude plan's terms. If your church has rules about sharing attendance or giving with AI services, check them first. `HIDE_GIVING` keeps giving out entirely.
+- **Church Metrics** gets the same requests your admins make when they use it, made with your admin's API key.
+
 ## Security
 
 - The Church Metrics email and API key are Cloudflare secrets. They aren't in the code, in this repository, or sent to Claude.
 - The server only sends `GET` requests to Church Metrics, and only to `churchmetrics.com`.
 - It never reads your Church Metrics users list, and it leaves out your church's street address and phone number.
-- Service notes are off unless you turn them on.
+- Service notes are off unless you turn them on, and giving can be hidden entirely.
+- GitHub checks this project's dependencies for known security problems (Dependabot), so fixes come quickly. Update your copy when a release says it includes a security fix.
 - Sign-in uses OAuth 2.1 with PKCE through [Cloudflare's OAuth provider library](https://github.com/cloudflare/workers-oauth-provider). Claude gets a token for this server only; it never sees your GitHub or Church Metrics credentials.
 - The server asks GitHub only for your public profile, uses it once to learn your username, and doesn't keep the GitHub token.
 - The allowlist is checked at sign-in, on every request and on every token refresh.

@@ -129,6 +129,9 @@ export interface ClientOptions {
 	fetch?: typeof fetch;
 	maxRequests?: number;
 	retryDelayMs?: number;
+	// Leave out every giving category (kind Contributions, or currency format) and its
+	// numbers and goals, for churches that don't want giving in Claude.
+	hideGiving?: boolean;
 }
 
 export interface ListResult<T> {
@@ -145,6 +148,7 @@ export class ChurchMetricsClient {
 	private readonly maxRequests: number;
 	private readonly retryDelayMs: number;
 	private requestsMade = 0;
+	private categories: Promise<ListResult<Category>> | null = null;
 
 	constructor(private readonly options: ClientOptions) {
 		this.baseUrl = new URL(options.baseUrl ?? DEFAULT_BASE_URL);
@@ -165,8 +169,13 @@ export class ChurchMetricsClient {
 		return this.list<Campus>("campuses.json");
 	}
 
-	listCategories(): Promise<ListResult<Category>> {
-		return this.list<Category>("categories.json");
+	get hidesGiving(): boolean {
+		return this.options.hideGiving === true;
+	}
+
+	async listCategories(): Promise<ListResult<Category>> {
+		const all = await this.allCategories();
+		return this.hidesGiving ? { ...all, items: all.items.filter((c) => !isGiving(c)) } : all;
 	}
 
 	listEvents(): Promise<ListResult<ChurchEvent>> {
@@ -185,11 +194,15 @@ export class ChurchMetricsClient {
 	// Records accept start_time, end_time, start_week, end_week, category_id, event_id,
 	// campus_id and week_reference.
 	listRecords(params: Params): Promise<ListResult<ChurchRecord>> {
-		return this.list<ChurchRecord>("records.json", params);
+		return this.withoutGiving(this.list<ChurchRecord>("records.json", params));
 	}
 
-	getRecord(id: number): Promise<ChurchRecord> {
-		return this.getOne<ChurchRecord>(`records/${encodeId(id)}.json`);
+	async getRecord(id: number): Promise<ChurchRecord> {
+		const record = await this.getOne<ChurchRecord>(`records/${encodeId(id)}.json`);
+		if (this.hidesGiving && (await this.isHidden(record.category))) {
+			throw new ChurchMetricsError("not_found", "Church Metrics could not find that item.");
+		}
+		return record;
 	}
 
 	// Notes accept the same filters as records, except category_id.
@@ -199,7 +212,7 @@ export class ChurchMetricsClient {
 
 	// Projections (goals) accept category_id, campus_id, start_week and end_week.
 	listProjections(params: Params): Promise<ListResult<Projection>> {
-		return this.list<Projection>("projections.json", params);
+		return this.withoutGiving(this.list<Projection>("projections.json", params));
 	}
 
 	getOrganization(): Promise<Organization> {
@@ -209,7 +222,34 @@ export class ChurchMetricsClient {
 	// Group accounts (networks and denominations) only. These accept church_id and tag_id,
 	// and group records also accept the record filters.
 	listGroupRecords(params: Params): Promise<ListResult<ChurchRecord>> {
-		return this.list<ChurchRecord>("groups/records.json", params);
+		return this.withoutGiving(this.list<ChurchRecord>("groups/records.json", params));
+	}
+
+	// Fetched once per client and shared, so hiding giving costs at most one extra request.
+	private allCategories(): Promise<ListResult<Category>> {
+		if (!this.categories) {
+			this.categories = this.list<Category>("categories.json");
+			this.categories.catch(() => {
+				this.categories = null;
+			});
+		}
+		return this.categories;
+	}
+
+	// A category is hidden if it's giving by its own fields, or by the church's category list
+	// (records don't always say what kind their category is).
+	private async isHidden(category: Category | undefined): Promise<boolean> {
+		if (!category) return false;
+		if (isGiving(category)) return true;
+		const { items } = await this.allCategories();
+		return items.some((c) => c.id === category.id && isGiving(c));
+	}
+
+	private async withoutGiving<T extends { category: Category }>(pending: Promise<ListResult<T>>): Promise<ListResult<T>> {
+		if (!this.hidesGiving) return pending;
+		const [result, all] = await Promise.all([pending, this.allCategories()]);
+		const hidden = new Set(all.items.filter(isGiving).map((c) => c.id));
+		return { ...result, items: result.items.filter((item) => !hidden.has(item.category?.id) && !isGiving(item.category)) };
 	}
 
 	listGroupChurches(params: Params = {}): Promise<ListResult<Organization>> {
@@ -356,6 +396,11 @@ async function toError(response: Response): Promise<ChurchMetricsError> {
 		`Church Metrics returned an error (${status}). Try again later.`,
 		status,
 	);
+}
+
+export function isGiving(category: Pick<Category, "kind" | "format"> | undefined): boolean {
+	if (!category) return false;
+	return category.kind?.toLowerCase() === "contributions" || category.format?.toLowerCase() === "currency";
 }
 
 function encodeId(id: number): string {
