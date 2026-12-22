@@ -33,6 +33,6 @@
   "license": "Apache-2.0",
   "author": "Secret Fire",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19"
   }
 }

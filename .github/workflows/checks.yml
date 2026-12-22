@@ -1,0 +1,45 @@
+# Runs on every pull request, so a bad change or package update shows a red X before it's
+# merged. Nothing here deploys, and no keys or secrets are used.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Install and test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the README allows, and the current long-term support version.
+        node: ["22.19.0", "lts/*"]
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      # `npm install`, not `npm ci`: it's what the README tells churches to run, and `npm ci`
+      # doesn't fail when two packages need different versions of each other.
+      - name: Install, as the README does
+        run: npm install
+      - name: Check types
+        run: npx tsc --noEmit
+      - name: Run the tests
+        run: npm test
+      - name: Check that it builds for Cloudflare (doesn't deploy)
+        run: npx wrangler deploy --dry-run

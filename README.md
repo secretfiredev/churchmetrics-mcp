@@ -79,7 +79,7 @@ You'll need:
 - A **Church Metrics admin account**. Only admins have API keys. We suggest a separate admin login just for this server, such as `api@yourchurch.org`, so you can turn it off without affecting a real person.
 - A free **Cloudflare account**: [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
 - A **GitHub account** for each person who will connect. Free accounts are fine.
-- **Node.js 20 or newer** on the computer you set it up from: [nodejs.org](https://nodejs.org).
+- **Node.js 22.19 or newer** on the computer you set it up from: [nodejs.org](https://nodejs.org).
 - **Git**, to download the project and get updates later. Macs offer to install it the first time you run a `git` command; on Windows, get it from [git-scm.com](https://git-scm.com).
 
 ### 1. Get your Church Metrics API key
