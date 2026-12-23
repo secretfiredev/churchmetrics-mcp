@@ -154,6 +154,7 @@ const CORE_TOOLS = [
 	"compare_weekends",
 	"event_history",
 	"get_goals",
+	"get_notes",
 	"get_organization",
 	"get_record",
 	"get_records",
@@ -238,21 +239,41 @@ describe("worker", () => {
 		expect(churchMetricsCalls).toBe(2); // campuses and regions
 	});
 
-	it("adds the notes and group tools, and hides giving, only when a church turns them on", async () => {
+	it("adds the group tools, and hides giving, only when a church turns them on", async () => {
 		const { access_token } = await getTokens();
-		const on = { ENABLE_NOTES: "true", ENABLE_GROUP_TOOLS: "true" };
+		const on = { ENABLE_GROUP_TOOLS: "true" };
 		const list = await rpc(access_token, "tools/list", {}, on);
 		const names = (list.body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]);
 		expect(names.map((t) => t.name).sort()).toEqual(
-			[...CORE_TOOLS, "get_notes", "group_get_records", "group_list_churches", "group_list_tags"].sort(),
+			[...CORE_TOOLS, "group_get_records", "group_list_churches", "group_list_tags"].sort(),
 		);
 		expect(names.every((t) => t.annotations?.readOnlyHint)).toBe(true);
 
 		const hidden = await rpc(access_token, "tools/call", { name: "list_categories", arguments: {} }, { HIDE_GIVING: "true" });
 		expect(JSON.parse(hidden.body.result.content[0].text).count).toBe(2);
+	});
 
-		const off = await rpc(access_token, "tools/list", {}, { ENABLE_NOTES: "false" });
-		expect((off.body.result.tools as { name: string }[]).some((t) => t.name === "get_notes")).toBe(false);
+	it("includes service notes unless a church turns them off", async () => {
+		const { access_token } = await getTokens();
+		const hasNotes = async (settings: Partial<Env>) => {
+			const list = await rpc(access_token, "tools/list", {}, settings);
+			return (list.body.result.tools as { name: string }[]).some((t) => t.name === "get_notes");
+		};
+		expect(await hasNotes({})).toBe(true);
+		expect(await hasNotes({ HIDE_NOTES: "false" })).toBe(true);
+		expect(await hasNotes({ HIDE_NOTES: "true" })).toBe(false);
+		// The setting from before 0.3.0: a yes still works, and a no is still respected.
+		expect(await hasNotes({ ENABLE_NOTES: "true" })).toBe(true);
+		expect(await hasNotes({ ENABLE_NOTES: "false" })).toBe(false);
+		expect(await hasNotes({ ENABLE_NOTES: "true", HIDE_NOTES: "true" })).toBe(false);
+
+		const call = await rpc(
+			access_token,
+			"tools/call",
+			{ name: "get_notes", arguments: { start_date: "2026-12-13", end_date: "2026-12-13" } },
+			{ HIDE_NOTES: "true" },
+		);
+		expect(JSON.stringify(call.body)).not.toContain("service_notes");
 	});
 
 	it("refuses a GitHub user who isn't on the allowlist", async () => {

@@ -1,6 +1,6 @@
 {
   "name": "churchmetrics-mcp",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "A read-only MCP server for the Church Metrics API, for Cloudflare Workers. Each church deploys its own copy.",
   "scripts": {
     "dev": "wrangler dev",

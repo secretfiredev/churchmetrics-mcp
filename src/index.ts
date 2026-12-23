@@ -20,6 +20,7 @@ export interface Env {
 	GITHUB_CLIENT_ID?: string;
 	GITHUB_CLIENT_SECRET?: string;
 	ALLOWED_GITHUB_USERS?: string;
+	HIDE_NOTES?: string;
 	ENABLE_NOTES?: string;
 	ENABLE_GROUP_TOOLS?: string;
 	HIDE_GIVING?: string;

@@ -30,6 +30,7 @@ Every tool only reads. They fall into three groups.
 | `get_records` | Every number entered between two dates, with totals by campus and category |
 | `get_record` | One record by its id |
 | `get_goals` | The goals you've set in Church Metrics (it calls them projections) |
+| `get_notes` | The notes staff type for each service, such as "snowstorm" or "baptism Sunday", which help explain an unusual week |
 
 **Answers**
 
@@ -54,23 +55,23 @@ Things you can ask:
 - "Are we on track for our attendance goals this quarter?"
 - "What's our giving per adult attender this year, by campus?"
 - "How has Easter attendance changed over the last five years?"
+- "Attendance dropped in the middle of January. Do the service notes say why?"
 
-### Optional tools
+### Optional settings
 
-Two sets of tools are off unless you turn them on, and one switch hides data:
+Two switches hide data, and one adds tools:
 
-- **Service notes** (`get_notes`): the free-text notes staff type for each service, such as "snowstorm" or "baptism Sunday". They help explain a rise or drop, but they can name people or include pastoral details, so think about who can connect before you turn them on.
-- **Group accounts** (`group_list_churches`, `group_list_tags`, `group_get_records`): for church-plant networks and denominations with a Church Metrics group account. They do nothing for a single church.
-
-- **Hide giving** (`HIDE_GIVING`): leaves every giving category (any category whose kind is Contributions, or that's shown as currency) out of every tool, with its numbers and goals. Use it if your church limits who sees giving, so you can connect staff for attendance only.
+- **Hide service notes** (`HIDE_NOTES`): leaves out `get_notes`. Notes are free text, so they can name people or include pastoral details. Everyone on your list of allowed users can ask Claude for them, so check what your staff write there, and hide them if they aren't meant for everyone who connects.
+- **Hide giving** (`HIDE_GIVING`): leaves every giving category (any category whose kind is Contributions, or that's shown as currency) out of every tool, with its numbers and goals. Use it if your church limits who sees giving, so you can connect staff for attendance only. It can't spot giving mentioned in a service note, so hide the notes too if yours include it.
+- **Group accounts** (`ENABLE_GROUP_TOOLS`): adds `group_list_churches`, `group_list_tags` and `group_get_records`, for church-plant networks and denominations with a Church Metrics group account. They do nothing for a single church.
 
 To turn one on, run the matching command from the project folder and type `true` when it asks for the value. It takes effect within a minute; you don't need to deploy again.
 
 ```bash
-npx wrangler secret put HIDE_GIVING
+npx wrangler secret put HIDE_NOTES
 ```
 
-Use `ENABLE_NOTES` or `ENABLE_GROUP_TOOLS` in place of `HIDE_GIVING` for the others. To turn one off again, run `npx wrangler secret delete` with its name. They're set like your keys so that they survive updates.
+Use `HIDE_GIVING` or `ENABLE_GROUP_TOOLS` in place of `HIDE_NOTES` for the others. To turn one off again, run `npx wrangler secret delete` with its name. They're set like your keys so that they survive updates.
 
 ## Set it up (about 45 minutes)
 
@@ -216,7 +217,7 @@ Then run `/mcp` in Claude Code to sign in.
 
 Once it's connected, you can create a scheduled task in Claude that runs every Monday morning with a prompt like this:
 
-> Use Church Metrics to write this week's attendance report for our leadership team. First check that every campus has entered its numbers and flag anything that looks like a typo. Then compare this past weekend with the weekend before and with the same weekend last year, by campus, and say how we're doing against our attendance goals if we have any. Keep it short: the total, each campus's change, anything missing, and any special events.
+> Use Church Metrics to write this week's attendance report for our leadership team. First check that every campus has entered its numbers and flag anything that looks like a typo. Then compare this past weekend with the weekend before and with the same weekend last year, by campus, and say how we're doing against our attendance goals if we have any. If a campus's numbers look unusual, check the service notes for a reason. Keep it short: the total, each campus's change, anything missing, and any special events.
 
 A sign-in lasts as long as it's used at least once every 30 days, so a weekly task keeps it alive.
 
@@ -279,7 +280,7 @@ What a church's own copy of this server keeps, and where:
 - **Sign-in records are stored** in Workers KV in your Cloudflare account: which GitHub usernames have connected, and the tokens Claude uses. They expire after 30 days without use.
 - **Error logs** stay in your Cloudflare account for a few days, for troubleshooting. They contain error messages, never your API key or your numbers. Per-request logs, which would record visitors' IP addresses, are turned off.
 - **Secret Fire sees nothing.** The server runs in your Cloudflare account, not ours, and sends nothing to Secret Fire.
-- **Claude sees the answers.** When Claude uses a tool, the results go to Anthropic as part of your conversation, under your Claude plan's terms. If your church has rules about sharing attendance or giving with AI services, check them first. `HIDE_GIVING` keeps giving out entirely.
+- **Claude sees the answers.** When Claude uses a tool, the results go to Anthropic as part of your conversation, under your Claude plan's terms. That includes service notes, which may name people. If your church has rules about sharing attendance, giving or personal details with AI services, check them first. `HIDE_NOTES` and `HIDE_GIVING` leave those tools and categories out.
 - **Church Metrics** gets the same requests your admins make when they use it, made with your admin's API key.
 
 ## Security
@@ -287,7 +288,7 @@ What a church's own copy of this server keeps, and where:
 - The Church Metrics email and API key are Cloudflare secrets. They aren't in the code, in this repository, or sent to Claude.
 - The server only sends `GET` requests to Church Metrics, and only to `churchmetrics.com`.
 - It never reads your Church Metrics users list, and it leaves out your church's street address and phone number.
-- Service notes are off unless you turn them on, and giving can be hidden entirely.
+- Service notes and giving can each be hidden from everyone who connects.
 - GitHub checks this project's dependencies for known security problems (Dependabot), so fixes come quickly. Update your copy when a release says it includes a security fix.
 - Sign-in uses OAuth 2.1 with PKCE through [Cloudflare's OAuth provider library](https://github.com/cloudflare/workers-oauth-provider). Claude gets a token for this server only; it never sees your GitHub or Church Metrics credentials.
 - The server asks GitHub only for your public profile, uses it once to learn your username, and doesn't keep the GitHub token.
