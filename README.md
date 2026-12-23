@@ -77,7 +77,7 @@ Use `ENABLE_NOTES` or `ENABLE_GROUP_TOOLS` in place of `HIDE_GIVING` for the oth
 You'll need:
 
 - A **Church Metrics admin account**. Only admins have API keys. We suggest a separate admin login just for this server, such as `api@yourchurch.org`, so you can turn it off without affecting a real person.
-- A free **Cloudflare account**: [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+- A free **Cloudflare account** for your church: [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). Use one the church controls, not your personal one, so the server doesn't depend on one person.
 - A **GitHub account** for each person who will connect. Free accounts are fine.
 - **Node.js 22.19 or newer** on the computer you set it up from: [nodejs.org](https://nodejs.org).
 - **Git**, to download the project and get updates later. Macs offer to install it the first time you run a `git` command; on Windows, get it from [git-scm.com](https://git-scm.com).
@@ -100,27 +100,52 @@ cd churchmetrics-mcp
 
 (Without Git, you can choose **Code → Download ZIP** on this page, unzip it, and open a terminal in that folder instead. You'll need Git to get updates easily, though.)
 
-Then run:
+Install what it needs:
 
 ```bash
 npm install
 ```
 
+**Sign in to your church's Cloudflare account.** This opens a browser:
+
 ```bash
 npx wrangler login
 ```
+
+Then check which account you're in:
+
+```bash
+npx wrangler whoami
+```
+
+It lists the accounts this sign-in can use. Your church's should be there. If it isn't, run `npx wrangler logout`, sign in to the right account at [dash.cloudflare.com](https://dash.cloudflare.com), and run `npx wrangler login` again.
+
+**Choose your web address.** Your server's address will look like this:
+
+```
+https://churchmetrics-mcp.yourchurch.workers.dev
+```
+
+The `yourchurch` part is a name that belongs to your whole Cloudflare account. Cloudflare may already have picked one, sometimes from the name of the person who signed up. To see or change it, open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) in your church's account and choose **Change** next to **Your subdomain**. If you don't see one there, the next command asks you for it.
+
+Settle on the name now, because steps 3 and 5 use the full address. If your church already runs other things on Cloudflare Workers, changing the name changes their `workers.dev` addresses too.
+
+**Create the server:**
 
 ```bash
 npx wrangler deploy
 ```
 
-`wrangler login` opens a browser so you can sign in to Cloudflare. `wrangler deploy` creates the server and the storage it needs, then prints its address, which looks like this:
+If it asks you to select an account, choose your church's. It creates the server and the storage it needs, then prints the address. That's your **server address**. Open it in a browser: you should see a short page about the server. It can't do anything yet, because it has no keys.
 
-```
-https://churchmetrics-mcp.your-subdomain.workers.dev
-```
+<details>
+<summary>Deployed to the wrong account, or need to change the address later?</summary>
 
-That's your **server address**. Open it in a browser: you should see a short page about the server. It can't do anything yet, because it has no keys.
+**Wrong account:** in that account's Cloudflare dashboard, open **Workers & Pages → churchmetrics-mcp → Settings** and delete the Worker. Then run `npx wrangler logout`, and start again from `npx wrangler login` above. Keys don't move between accounts, so add them again in step 4.
+
+**New address:** change the name as described above. Then update both URLs in your GitHub OAuth app (step 3), and remove the connector in Claude and add it again with the new address (step 5). Your keys stay as they are.
+
+</details>
 
 ### 3. Create a GitHub sign-in for your server
 
@@ -130,7 +155,7 @@ This lets people sign in with GitHub. It doesn't give the server access to anyon
 2. Fill in:
    - **Application name:** `Church Metrics for Claude` (anything you like)
    - **Homepage URL:** your server address
-   - **Authorization callback URL:** your server address followed by `/callback`, for example `https://churchmetrics-mcp.your-subdomain.workers.dev/callback`
+   - **Authorization callback URL:** your server address followed by `/callback`, for example `https://churchmetrics-mcp.yourchurch.workers.dev/callback`
 3. Choose **Register application**.
 4. Copy the **Client ID**.
 5. Choose **Generate a new client secret** and copy it. GitHub only shows it once.
@@ -172,7 +197,7 @@ The GitHub usernames allowed to connect, separated by commas, for example `pasto
 In Claude, open **Settings → Connectors**, choose **Add custom connector**, and enter your server address followed by `/mcp`:
 
 ```
-https://churchmetrics-mcp.your-subdomain.workers.dev/mcp
+https://churchmetrics-mcp.yourchurch.workers.dev/mcp
 ```
 
 Claude asks you to approve the connection, then sends you to GitHub to sign in. After that, ask Claude something like "List our campuses in Church Metrics" to check it works.
@@ -182,7 +207,7 @@ On a Claude Team or Enterprise plan, an owner may need to add the connector for 
 In Claude Code:
 
 ```bash
-claude mcp add --transport http churchmetrics https://churchmetrics-mcp.your-subdomain.workers.dev/mcp
+claude mcp add --transport http churchmetrics https://churchmetrics-mcp.yourchurch.workers.dev/mcp
 ```
 
 Then run `/mcp` in Claude Code to sign in.
@@ -210,6 +235,8 @@ npm install
 ```bash
 npx wrangler deploy
 ```
+
+The address it prints should be the one you already use. If it isn't, you're signed in to a different Cloudflare account and have made a second copy there: see "Deployed to the wrong account" in [step 2](#2-deploy-the-server-to-cloudflare). If you use more than one Cloudflare account on this computer, run `npx wrangler whoami` before you deploy.
 
 Your keys and optional settings stay in Cloudflare, so you don't enter them again. To hear about new versions, choose **Watch → Custom → Releases** at the top of this page.
 
