@@ -6,7 +6,7 @@ Each church runs its own copy on its own free Cloudflare account. Your Church Me
 
 It's **read-only**. The server can't create, change or delete anything in Church Metrics.
 
-Free and open source from [Secret Fire](https://secretfire.io), under the Apache 2.0 license. It isn't made or endorsed by Church Metrics.
+Free and open source from [Secret Fire](https://secretfire.io), under the Apache 2.0 license. It isn't made or endorsed by Church Metrics. See what's planned on the [road to 1.0](#road-to-10).
 
 ## What Claude can do with it
 
@@ -295,6 +295,31 @@ What a church's own copy of this server keeps, and where:
 - The allowlist is checked at sign-in, on every request and on every token refresh.
 
 To report a security problem, use **Report a vulnerability** on this repository's **Security** tab instead of opening a public issue.
+
+## Road to 1.0
+
+Version 1.0 will mean you can rely on this server: its numbers have been proven at more than one church, and an update won't change how it behaves without a clear warning. This is a plan, not a promise, and the order may change.
+
+**Before 1.0**
+
+- [ ] **Explain unusual weeks.** Trends point out weeks that are well above or below normal, with the service notes and events that might explain them.
+- [ ] **Control who sees what.** Choose which people can see giving and service notes, instead of hiding them from everyone.
+- [ ] **Work with other AI assistants.** This server uses the open Model Context Protocol (MCP), so other assistants that accept custom MCP servers, such as ChatGPT and Gemini, should be able to connect. Each one needs testing and its own setup steps first. Only Claude is supported today.
+- [ ] **Update notices.** The server's home page says when a newer version is out.
+- [ ] **Proven at more churches.** At least one more church sets it up from this page alone, and weekly reports match Church Metrics for a couple of months, including a Christmas or Easter.
+
+**Also planned, but 1.0 won't wait for them**
+
+- [ ] **Longer comparisons for large churches.** A setting that lets churches on Cloudflare's paid plan read more data for each question.
+- [ ] **A built-in weekly report.** The report instructions come with the server, so you don't have to copy them from this page.
+- [ ] **A setup checker.** A page that tells you what's missing and whether your Church Metrics key works.
+
+**Not planned**
+
+- Adding or changing anything in Church Metrics. This server will stay read-only.
+- A shared server run by Secret Fire. Each church keeps its own copy and its own key.
+
+Want something that isn't here, or willing to test it at your church? [Open an issue](../../issues). Issues are public, so leave out API keys and anything private.
 
 ## For developers
 
