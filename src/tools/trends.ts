@@ -3,6 +3,7 @@
 import type { Category, ChurchMetricsClient } from "../churchmetrics";
 import {
 	byWeek,
+	campusName,
 	change,
 	type GroupBy,
 	groupLabels,
@@ -335,7 +336,7 @@ export async function calculateRatio(client: ChurchMetricsClient, args: RatioArg
 	const sums = new Map<string, { label: string; weeks: Map<number, { num: number; den: number }> }>();
 	for (const record of selected.records) {
 		const key = groupBy === "campus" ? `campus:${record.campus.id}` : "total";
-		const label = groupBy === "campus" ? (context.lookup.campuses.get(record.campus.id)?.description ?? `Campus ${record.campus.id}`) : "All";
+		const label = groupBy === "campus" ? campusName(context.lookup.campuses.get(record.campus.id) ?? record.campus) : "All";
 		const group = sums.get(key) ?? { label, weeks: new Map() };
 		const week = group.weeks.get(record.week_reference) ?? { num: 0, den: 0 };
 		const value = toNumber(record.value) ?? 0;

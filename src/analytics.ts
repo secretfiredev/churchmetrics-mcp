@@ -127,8 +127,8 @@ export interface Group {
 	label: string;
 }
 
-export function campusName(campus: Pick<Campus, "id" | "description"> | undefined, id?: number): string {
-	return campus?.description || `Campus ${campus?.id ?? id}`;
+export function campusName(campus: (Pick<Campus, "id" | "description"> & { slug?: string }) | undefined, id?: number): string {
+	return campus?.description || campus?.slug || `Campus ${campus?.id ?? id}`;
 }
 
 export function groupOf(record: ChurchRecord, by: GroupBy, lookup: Lookup): Group {

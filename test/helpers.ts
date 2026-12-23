@@ -153,12 +153,14 @@ export function fakeChurchMetrics(input: ChurchRecord[] | FakeData, pageSize = 1
 
 		const size = Math.min(Number(q.get("per_page") ?? 30), pageSize);
 		const page = Number(q.get("page") ?? 1);
-		const slice = items.slice((page - 1) * size, page * size);
+		// Like the real API, a full page carries one item more than per_page. Here that item
+		// comes again on the next page, the worst case for double counting.
+		const slice = items.slice((page - 1) * size, page * size + 1);
 		const headers = new Headers({ "Content-Type": "application/json" });
 		if (page * size < items.length) {
 			const next = new URL(url);
 			next.searchParams.set("page", String(page + 1));
-			headers.set("Link", `<${next}>; rel="next"`);
+			headers.set("Link", `<${next}>; rel='next'`);
 		}
 		return new Response(JSON.stringify(slice), { headers });
 	}) as typeof fetch;

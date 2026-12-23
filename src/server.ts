@@ -28,7 +28,7 @@ import {
 } from "./tools/index";
 
 export const SERVER_NAME = "churchmetrics-mcp";
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.2.1";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

@@ -29,6 +29,24 @@ describe("ChurchMetricsClient", () => {
 		expect(fake.calls).toHaveLength(3);
 	});
 
+	it("follows single-quoted Link headers and keeps an item repeated across pages once", async () => {
+		const pages = [
+			[{ id: 1 }, { id: 2 }, { id: 3 }],
+			[{ id: 3 }, { id: 4 }],
+		];
+		let calls = 0;
+		const fetchImpl = (async () => {
+			const page = pages[calls++];
+			const headers: Record<string, string> = {};
+			if (calls < pages.length) headers.Link = `<${BASE}records.json?page=2&per_page=2>; rel='next'`;
+			return new Response(JSON.stringify(page), { headers });
+		}) as typeof fetch;
+		const client = new ChurchMetricsClient({ ...creds, fetch: fetchImpl });
+		const result = await client.listRecords({});
+		expect(calls).toBe(2);
+		expect(result.items.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+	});
+
 	it("never follows a Link to another host", async () => {
 		let calls = 0;
 		const fetchImpl = (async () => {
@@ -47,7 +65,8 @@ describe("ChurchMetricsClient", () => {
 		const fake = fakeChurchMetrics(records, 2);
 		const client = new ChurchMetricsClient({ ...creds, fetch: fake.fetch, maxRequests: 3 });
 		const result = await client.listRecords({});
-		expect(result.items).toHaveLength(6);
+		// Three pages of two, plus the extra item a full page carries.
+		expect(result.items).toHaveLength(7);
 		expect(result.truncated).toBe(true);
 	});
 
