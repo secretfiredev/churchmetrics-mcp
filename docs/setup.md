@@ -2,6 +2,8 @@
 
 This takes about 45 minutes. When you're done, see [Running your copy](running-your-copy.md) for updates, optional settings and managing who can connect.
 
+Would you rather have help? [Set up with Claude](../README.md#set-up-with-claude) has a prompt that gets Claude to take you through these same steps.
+
 You'll need:
 
 - A **Church Metrics admin account**. Only admins have API keys. We suggest a separate admin login just for this server, such as `api@yourchurch.org`, so you can turn it off without affecting a real person.

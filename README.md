@@ -61,9 +61,34 @@ Things you can ask:
 
 ## Set it up (about 45 minutes)
 
-**[Follow the setup guide →](docs/setup.md)**
+You'll need a Church Metrics admin login, a free Cloudflare account for your church, and a GitHub account for each person who will connect. Then choose how you'd like to do it.
 
-You'll need a Church Metrics admin login, a free Cloudflare account for your church, a GitHub account for each person who will connect, and a computer where you can run a few commands in a terminal.
+### Set up with Claude
+
+Claude runs most of the commands and explains each step. You sign in to your accounts and enter your own keys.
+
+1. Open the [Claude desktop app](https://claude.com/download) and choose the **Code** tab. It needs a paid Claude plan.
+2. Pick a folder on your computer for the project to go in.
+3. Copy this prompt and send it:
+
+```text
+Help me set up the Church Metrics MCP server for my church:
+https://github.com/secretfiredev/churchmetrics-mcp
+
+Read docs/setup.md in that project first, then take me through it one step at a time. I may not be technical, so explain each step in plain words.
+
+- Check what's already installed on my computer, and ask me before you install anything.
+- Run the commands you can. Tell me exactly what to do when a step needs me in a browser. If a command needs me to answer a question, give it to me to run.
+- Never ask me to share an API key, password or client secret with you. When a step needs one, tell me how to open a terminal in the project folder, give me the command to run there, and wait until I say it's done.
+- Before you deploy, tell me which Cloudflare account and web address you're about to use, and wait for my OK.
+- At the end, help me connect Claude, then check with me that last weekend's numbers match what I see in Church Metrics.
+```
+
+**Don't paste your keys into the chat,** even if you're asked to. Only type them into the terminal.
+
+### Set up manually
+
+**[Follow the setup guide →](docs/setup.md)** You'll copy a few commands into a terminal. This works with any Claude plan.
 
 ## Guides
 
