@@ -316,6 +316,8 @@ The code:
 - `src/churchmetrics.ts`: a small read-only Church Metrics API client.
 - `src/time.ts`: time zones and weekend dates.
 
+This server uses the [Church Metrics API](https://github.com/TangoGroup/churchmetrics-api), documented by Church Metrics. The live API differs from those docs in two ways we've found: next-page links use single quotes (`rel='next'`), and a full page can hold one item more than you asked for.
+
 Contributions are welcome. New tools should stay read-only.
 
 ## License
