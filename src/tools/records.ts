@@ -218,7 +218,7 @@ export async function getProjections(client: ChurchMetricsClient, args: Projecti
 	};
 }
 
-// ---------- get_notes (off unless a church turns it on) ----------
+// ---------- get_notes (on unless a church turns it off) ----------
 
 export const MAX_NOTE_DAYS = 92;
 const MAX_NOTE_LENGTH = 1000;
