@@ -277,6 +277,9 @@ export class ChurchMetricsClient {
 	async list<T>(path: string, params: Params = {}): Promise<ListResult<T>> {
 		let url: URL | null = this.buildUrl(path, { per_page: 100, ...params });
 		const items: T[] = [];
+		// Church Metrics can send one more item than per_page, which may come again on the
+		// next page, so each id is kept once.
+		const seen = new Set<unknown>();
 		while (url) {
 			if (this.requestsLeft <= 0) {
 				return { items, truncated: true };
@@ -289,7 +292,14 @@ export class ChurchMetricsClient {
 					`Church Metrics returned an unexpected response for ${path}.`,
 				);
 			}
-			items.push(...(page as T[]));
+			for (const item of page as T[]) {
+				const id = (item as { id?: unknown } | null)?.id;
+				if (id !== undefined && id !== null) {
+					if (seen.has(id)) continue;
+					seen.add(id);
+				}
+				items.push(item);
+			}
 			url = this.nextPage(response.headers.get("Link"));
 		}
 		return { items, truncated: false };
@@ -307,7 +317,8 @@ export class ChurchMetricsClient {
 	private nextPage(link: string | null): URL | null {
 		if (!link) return null;
 		for (const part of link.split(",")) {
-			const match = part.match(/<([^>]+)>\s*;\s*rel="?next"?/i);
+			// Church Metrics sends rel='next' with single quotes, though its docs show double.
+			const match = part.match(/<([^>]+)>\s*;\s*rel=["']?next\b/i);
 			if (!match) continue;
 			const next = new URL(match[1], this.baseUrl);
 			if (next.origin !== this.baseUrl.origin || next.protocol !== "https:") return null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { median, outlier, percentChange, slope, toNumber } from "../src/analytics";
+import { campusName, median, outlier, percentChange, slope, toNumber } from "../src/analytics";
 import { mergeRanges } from "../src/tools/shared";
 import {
 	ESTIMATED_ANCHOR,
@@ -9,6 +9,14 @@ import {
 	sundayFor,
 	weekFor,
 } from "../src/weeks";
+
+describe("campusName", () => {
+	it("uses the description, then the short code, then the id", () => {
+		expect(campusName({ id: 1, description: "North", slug: "north" })).toBe("North");
+		expect(campusName({ id: 1, description: "", slug: "West" })).toBe("West");
+		expect(campusName(undefined, 7)).toBe("Campus 7");
+	});
+});
 
 describe("numbers", () => {
 	it("reads numbers Church Metrics may send as text", () => {
