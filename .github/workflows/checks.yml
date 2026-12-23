@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest version the README allows, and the current long-term support version.
+        # The oldest version the setup guide allows, and the current long-term support version.
         node: ["22.19.0", "lts/*"]
     env:
       WRANGLER_SEND_METRICS: "false"
@@ -33,9 +33,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      # `npm install`, not `npm ci`: it's what the README tells churches to run, and `npm ci`
+      # `npm install`, not `npm ci`: it's what the setup guide tells churches to run, and `npm ci`
       # doesn't fail when two packages need different versions of each other.
-      - name: Install, as the README does
+      - name: Install, as the setup guide does
         run: npm install
       - name: Check types
         run: npx tsc --noEmit
