@@ -2,6 +2,8 @@
 
 Let Claude read your church's [Church Metrics](https://churchmetrics.com) numbers and answer questions about them: how this weekend compares with last weekend or last year, where attendance and giving are heading, how you're doing against your goals, and whether everyone has entered their numbers.
 
+**New here?** [See a sample question and answer](https://secretfire.io/church-metrics), with a plain-English overview for church staff.
+
 Each church runs its own copy on its own free Cloudflare account. Your Church Metrics key stays in your Cloudflare account, and only the GitHub accounts you approve can connect.
 
 It's **read-only**. The server can't create, change or delete anything in Church Metrics.
