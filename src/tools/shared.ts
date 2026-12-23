@@ -16,6 +16,7 @@ import {
 	firstSundayFrom,
 	lastSundayBy,
 	mostRecentWeekend,
+	sundayFor,
 	type WeekAnchor,
 	weekFor,
 } from "../weeks";
@@ -188,15 +189,29 @@ export interface FetchScope {
 
 export interface Fetched {
 	records: ChurchRecord[];
+	// True when even the newest weeks were cut short, so their totals may be too low.
 	truncated: boolean;
+	// Weeks that were asked for but not fetched, oldest first. They may well have numbers, so
+	// never treat them as empty.
+	missing: number[];
 }
+
+// Small, in case a week takes many requests, but enough for compare_weekends to get
+// everything it needs in one go.
+const FIRST_BLOCK_WEEKS = 5;
 
 // Fetches the records for one or more ranges of weeks, inclusive. With three categories or
 // fewer it asks for each category on its own, which is far fewer pages than every category.
+//
+// It works back from the newest weeks in blocks, so if the request budget runs out it's the
+// oldest weeks that are missing. Each block is sized from what the last one cost. Separate
+// ranges go back side by side; `paired` keeps two ranges separate even if they touch, so
+// both lose the same weeks.
 export async function fetchWeeks(
 	client: ChurchMetricsClient,
 	ranges: [number, number][],
 	scope: FetchScope,
+	options: { paired?: boolean } = {},
 ): Promise<Fetched> {
 	const perCategory = scope.categories.length <= 3 && scope.categories.length < scope.allCategoryCount;
 	const categoryFilters: (number | undefined)[] = perCategory
@@ -204,31 +219,79 @@ export async function fetchWeeks(
 		: [undefined];
 	const campusId = scope.campuses.length === 1 ? scope.campuses[0].id : undefined;
 
-	const requests = mergeRanges(ranges).flatMap(([first, last]) =>
-		categoryFilters.map((categoryId) =>
-			client.listRecords({
-				...(first === last
-					? { week_reference: first }
-					: // Padded by a week each side and filtered below, in case either end is exclusive.
-						{ start_week: first - 1, end_week: last + 1 }),
-				category_id: categoryId,
-				campus_id: campusId,
-			}),
-		),
-	);
-	const results = await Promise.all(requests);
+	const lanes = (options.paired ? ranges : mergeRanges(ranges)).map(([first, last]) => ({ first, next: last }));
+	const records = new Map<number, ChurchRecord>();
+	const done = new Set<number>();
+	// Ranges are padded by a week at each end in case Church Metrics leaves the end weeks out,
+	// until a result shows that it includes them.
+	const pad = { start: 1, end: 1 };
+	let size = Math.max(1, Math.floor(FIRST_BLOCK_WEEKS / lanes.length));
+	let truncated = false;
 
-	const inRange = (week: number) => ranges.some(([first, last]) => week >= first && week <= last);
-	const seen = new Set<number>();
-	const records: ChurchRecord[] = [];
-	for (const result of results) {
-		for (const record of result.items) {
-			if (seen.has(record.id) || !inRange(record.week_reference)) continue;
-			seen.add(record.id);
-			records.push(record);
+	while (size >= 1) {
+		const blocks = lanes
+			.filter((lane) => lane.next >= lane.first)
+			.map((lane) => {
+				const first = Math.max(lane.first, lane.next - size + 1);
+				const last = lane.next;
+				const one = first === last;
+				return { lane, first, last, from: one ? first : first - pad.start, to: one ? last : last + pad.end };
+			});
+		if (!blocks.length) break;
+
+		const before = client.requestsLeft;
+		const results = await Promise.all(
+			blocks.flatMap(({ from, to }) =>
+				categoryFilters.map((categoryId) =>
+					client.listRecords({
+						...(from === to ? { week_reference: from } : { start_week: from, end_week: to }),
+						category_id: categoryId,
+						campus_id: campusId,
+					}),
+				),
+			),
+		);
+
+		// A week that was only partly read would look like a low week, so an unfinished block is
+		// dropped, unless it's the first and there's nothing else to show.
+		truncated = results.some((result) => result.truncated);
+		if (truncated && done.size) {
+			truncated = false;
+			break;
 		}
+
+		const weeksSeen = new Set<number>();
+		const inBlock = (week: number) => blocks.some(({ first, last }) => week >= first && week <= last);
+		results.forEach(({ items }, index) => {
+			const { from, to } = blocks[Math.floor(index / categoryFilters.length)];
+			for (const record of items) {
+				weeksSeen.add(record.week_reference);
+				if (inBlock(record.week_reference)) records.set(record.id, record);
+				if (from !== to && record.week_reference === from) pad.start = 0;
+				if (from !== to && record.week_reference === to) pad.end = 0;
+			}
+		});
+		for (const { lane, first, last } of blocks) {
+			for (let week = first; week <= last; week++) done.add(week);
+			lane.next = first - 1;
+		}
+		if (truncated) break;
+
+		// Size the next block to fit the requests left, keeping a tenth spare because some weeks
+		// have more records than others.
+		const open = lanes.filter((lane) => lane.next >= lane.first).length;
+		if (!open) break;
+		const weeksAsked = blocks.reduce((sum, { first, last }) => sum + last - first + 1, 0);
+		const perWeek = Math.max(before - client.requestsLeft, 1) / Math.max(weeksAsked, weeksSeen.size);
+		const spare = client.requestsLeft * 0.9 - open * categoryFilters.length;
+		size = Math.min(size * 4, Math.floor(spare / perWeek / open));
 	}
-	return { records, truncated: results.some((result) => result.truncated) };
+
+	const missing = new Set<number>();
+	for (const [first, last] of ranges) {
+		for (let week = Math.min(first, last); week <= Math.max(first, last); week++) if (!done.has(week)) missing.add(week);
+	}
+	return { records: [...records.values()], truncated, missing: [...missing].sort((a, b) => a - b) };
 }
 
 export function mergeRanges(ranges: [number, number][]): [number, number][] {
@@ -240,6 +303,17 @@ export function mergeRanges(ranges: [number, number][]): [number, number][] {
 		else merged.push([...range]);
 	}
 	return merged;
+}
+
+// Says which weekends weren't fetched, so they aren't mistaken for weekends without numbers.
+export function missingNote(anchor: WeekAnchor, missing: number[]): string[] {
+	if (!missing.length) return [];
+	const spans = mergeRanges(missing.map((week) => [week, week])).map(([first, last]) =>
+		first === last ? sundayFor(anchor, first) : `${sundayFor(anchor, first)} to ${sundayFor(anchor, last)}`,
+	);
+	return [
+		`Not fetched: ${spans.join(", ")}. There was more data than one call can read, so these weekends are left out of every figure here. That doesn't mean they have no numbers. Ask for those dates on their own, or for fewer campuses or categories.`,
+	];
 }
 
 export const INCOMPLETE_NOTE =

@@ -26,6 +26,7 @@ import {
 	fetchWeeks,
 	INCOMPLETE_NOTE,
 	loadContext,
+	missingNote,
 	resolveWindow,
 	ToolInputError,
 	zoneOf,
@@ -99,7 +100,8 @@ export async function weeklyTrend(client: ChurchMetricsClient, args: TrendArgs) 
 	const weeks = byWeek(selected.records, groupBy, context.lookup);
 	const labels = groupLabels(weeks.values());
 
-	const weekNumbers = range(window.firstWeek, window.lastWeek);
+	const missing = new Set(fetched.missing);
+	const weekNumbers = range(window.firstWeek, window.lastWeek).filter((w) => !missing.has(w));
 	const totals = weekNumbers.map((w) => (weeks.has(w) ? round(weeks.get(w)!.all.total) : null));
 	const mostCampuses = Math.max(0, ...[...weeks.values()].map((w) => w.all.campuses.size));
 
@@ -126,11 +128,12 @@ export async function weeklyTrend(client: ChurchMetricsClient, args: TrendArgs) 
 	}
 	const empty = rows.filter((row) => row.total === null);
 	if (empty.length) notes.push(`No numbers for: ${empty.map((row) => row.weekend).join(", ")}.`);
+	notes.push(...missingNote(window.anchor, fetched.missing));
 	notes.push(...eventNote(selected.excludedCount, selected.excludedEvents));
 	if (fetched.truncated || context.truncated) notes.push(INCOMPLETE_NOTE);
 
 	return {
-		first_weekend: window.firstSunday,
+		first_weekend: sundayFor(window.anchor, weekNumbers[0]),
 		last_weekend: window.lastSunday,
 		group_by: groupBy,
 		categories: describeCategories(categories),
@@ -223,19 +226,22 @@ export async function comparePeriods(client: ChurchMetricsClient, args: PeriodAr
 	const offset = compareTo === "previous_period" ? -window.count : -52;
 	const base: [number, number] = [window.firstWeek + offset, window.lastWeek + offset];
 
-	const fetched = await fetchWeeks(client, [[window.firstWeek, window.lastWeek], base], {
-		categories,
-		allCategoryCount: context.categories.length,
-		campuses,
-	});
+	const fetched = await fetchWeeks(
+		client,
+		[[window.firstWeek, window.lastWeek], base],
+		{ categories, allCategoryCount: context.categories.length, campuses },
+		{ paired: true },
+	);
 	const selected = selectRecords(fetched.records, {
 		categoryIds: new Set(categories.map((c) => c.id)),
 		campusIds: new Set(campuses.map((c) => c.id)),
 		includeAllEvents: args.include_all_events,
 	});
 	const weeks = byWeek(selected.records, groupBy, context.lookup);
-	const current = range(window.firstWeek, window.lastWeek);
-	const previous = range(base[0], base[1]);
+	// A week counts only if its partner in the other period was fetched too.
+	const missing = new Set(fetched.missing);
+	const current = range(window.firstWeek, window.lastWeek).filter((w) => !missing.has(w) && !missing.has(w + offset));
+	const previous = current.map((w) => w + offset);
 
 	const period = (numbers: number[], pick: (w: WeekGroups) => number | undefined) => {
 		const values = numbers.flatMap((w) => {
@@ -261,17 +267,22 @@ export async function comparePeriods(client: ChurchMetricsClient, args: PeriodAr
 		...anchorNotes(window.anchor),
 		"Change is in the weekly average, so a period with a missing week isn't penalized for it.",
 		...categoryNote(categories),
+		...missingNote(window.anchor, fetched.missing),
 		...eventNote(selected.excludedCount, selected.excludedEvents),
 	];
 	if (fetched.truncated || context.truncated) notes.push(INCOMPLETE_NOTE);
 
 	return {
-		this_period: { first_weekend: window.firstSunday, last_weekend: window.lastSunday, weekends: window.count },
+		this_period: {
+			first_weekend: sundayFor(window.anchor, current[0]),
+			last_weekend: window.lastSunday,
+			weekends: current.length,
+		},
 		comparison_period: {
 			kind: compareTo,
-			first_weekend: sundayFor(window.anchor, base[0]),
+			first_weekend: sundayFor(window.anchor, previous[0]),
 			last_weekend: sundayFor(window.anchor, base[1]),
-			weekends: window.count,
+			weekends: previous.length,
 		},
 		group_by: groupBy,
 		categories: describeCategories(categories),
@@ -352,7 +363,8 @@ export async function calculateRatio(client: ChurchMetricsClient, args: RatioArg
 		ratio: den ? round(num / den, 4) : null,
 		per_100: den ? round((num / den) * 100, 2) : null,
 	});
-	const weekNumbers = range(window.firstWeek, window.lastWeek);
+	const missing = new Set(fetched.missing);
+	const weekNumbers = range(window.firstWeek, window.lastWeek).filter((w) => !missing.has(w));
 	const groups = [...sums.values()]
 		.sort((a, b) => a.label.localeCompare(b.label))
 		.map((group) => {
@@ -370,12 +382,13 @@ export async function calculateRatio(client: ChurchMetricsClient, args: RatioArg
 	const notes = [
 		...anchorNotes(window.anchor),
 		"Only weeks with denominator numbers are counted. A week with no numerator numbers counts as zero.",
+		...missingNote(window.anchor, fetched.missing),
 		...eventNote(selected.excludedCount, selected.excludedEvents),
 	];
 	if (fetched.truncated || context.truncated) notes.push(INCOMPLETE_NOTE);
 
 	return {
-		first_weekend: window.firstSunday,
+		first_weekend: sundayFor(window.anchor, weekNumbers[0]),
 		last_weekend: window.lastSunday,
 		numerator: describeCategories(numerator),
 		denominator: describeCategories(denominator),

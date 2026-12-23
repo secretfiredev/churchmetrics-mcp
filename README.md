@@ -239,7 +239,7 @@ If your numbers don't match what you see in Church Metrics, please [open an issu
 Everything here fits Cloudflare's free plan:
 
 - 100,000 requests a day. A question in Claude uses a handful.
-- Each tool call can make up to 40 requests to Church Metrics. A long trend across many campuses and categories may hit that; the tool says so and suggests a shorter range or one campus or category.
+- Each tool call can make up to 40 requests to Church Metrics. A long trend across many campuses and categories may hit that. The tools then keep the most recent weeks, leave the oldest out of every figure, and say which weekends they didn't get to.
 - The free plan allows 10 milliseconds of computing time per request. Most questions fit easily. A two-year trend for a large multisite church might not; if a tool fails with a Cloudflare error, ask for a shorter range, or move to the Workers Paid plan ($5 a month), which allows far more.
 - Church Metrics allows 5,000 API requests an hour per account.
 - Sign-ins are stored in Workers KV, which allows 1,000 writes a day on the free plan. Each sign-in and each hourly token refresh uses a few, which is plenty for a church staff.

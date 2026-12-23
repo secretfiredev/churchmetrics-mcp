@@ -142,6 +142,11 @@ export interface ListResult<T> {
 
 type Params = Record<string, string | number | undefined>;
 
+export interface ListOptions {
+	// Stop after this many pages, for when a sample is enough.
+	maxPages?: number;
+}
+
 export class ChurchMetricsClient {
 	private readonly baseUrl: URL;
 	private readonly doFetch: typeof fetch;
@@ -193,8 +198,8 @@ export class ChurchMetricsClient {
 
 	// Records accept start_time, end_time, start_week, end_week, category_id, event_id,
 	// campus_id and week_reference.
-	listRecords(params: Params): Promise<ListResult<ChurchRecord>> {
-		return this.withoutGiving(this.list<ChurchRecord>("records.json", params));
+	listRecords(params: Params, options?: ListOptions): Promise<ListResult<ChurchRecord>> {
+		return this.withoutGiving(this.list<ChurchRecord>("records.json", params, options));
 	}
 
 	async getRecord(id: number): Promise<ChurchRecord> {
@@ -273,15 +278,15 @@ export class ChurchMetricsClient {
 	}
 
 	// Fetches every page by following the Link header, as the API docs ask, until the
-	// request budget runs out.
-	async list<T>(path: string, params: Params = {}): Promise<ListResult<T>> {
+	// request budget (or maxPages) runs out.
+	async list<T>(path: string, params: Params = {}, options: ListOptions = {}): Promise<ListResult<T>> {
 		let url: URL | null = this.buildUrl(path, { per_page: 100, ...params });
 		const items: T[] = [];
 		// Church Metrics can send one more item than per_page, which may come again on the
 		// next page, so each id is kept once.
 		const seen = new Set<unknown>();
-		while (url) {
-			if (this.requestsLeft <= 0) {
+		for (let pages = 0; url; pages++) {
+			if (this.requestsLeft <= 0 || pages >= (options.maxPages ?? Number.POSITIVE_INFINITY)) {
 				return { items, truncated: true };
 			}
 			const response = await this.get(url);
