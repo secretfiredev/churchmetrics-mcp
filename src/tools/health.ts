@@ -13,7 +13,7 @@ import {
 	toNumber,
 } from "../analytics";
 import { addDays, todayIn, toLocal, weekendSunday } from "../time";
-import { findAnchor, mostRecentWeekend, weekFor } from "../weeks";
+import { findAnchor, mostRecentWeekend, sundayFor, weekFor } from "../weeks";
 import {
 	anchorNotes,
 	chooseCampuses,
@@ -24,6 +24,7 @@ import {
 	INCOMPLETE_NOTE,
 	isAttendance,
 	loadContext,
+	missingNote,
 	requireDate,
 	resolveWindow,
 	ToolInputError,
@@ -102,7 +103,9 @@ export async function goalProgress(client: ChurchMetricsClient, args: GoalArgs) 
 
 	type Row = { campus_id: number; campus: string; category_id: number; category: string; goal: number; actual: number; weeks_with_goal: number; weeks_compared: number };
 	const rows = new Map<string, Row>();
+	const missing = new Set(fetched.missing);
 	for (const p of goals) {
+		if (missing.has(p.week_reference)) continue;
 		const key = `${p.campus.id}:${p.category.id}`;
 		const row = rows.get(key) ?? {
 			campus_id: p.campus.id,
@@ -166,9 +169,18 @@ export async function goalProgress(client: ChurchMetricsClient, args: GoalArgs) 
 	if (selected.excludedCount) {
 		notes.push(`Left out ${selected.excludedCount} records from events that don't replace weekend services.`);
 	}
+	notes.push(...missingNote(window.anchor, fetched.missing));
 	if (projections.truncated || fetched.truncated || context.truncated) notes.push(INCOMPLETE_NOTE);
 
-	return { ...base, categories: describeCategories(goalCategories), by_category: byCategory, by_campus: byCampus, notes };
+	return {
+		...base,
+		// The weeks that weren't fetched are always the oldest.
+		first_weekend: sundayFor(window.anchor, window.firstWeek + fetched.missing.length),
+		categories: describeCategories(goalCategories),
+		by_category: byCategory,
+		by_campus: byCampus,
+		notes,
+	};
 }
 
 // ---------- check_data_entry ----------
@@ -287,8 +299,9 @@ export async function checkDataEntry(client: ChurchMetricsClient, args: DataEntr
 
 	const notes = [
 		...anchorNotes(anchor),
-		`"Usually" means the median of the ${historyWeeks} weeks before, counting only weeks with numbers.`,
+		`"Usually" means the median of the ${historyWeeks - fetched.missing.length} weeks before, counting only weeks with numbers.`,
 		"A category that's entered in fewer than half of those weeks isn't expected.",
+		...missingNote(anchor, fetched.missing),
 	];
 	if (fetched.truncated || serviceTimes.truncated || context.truncated) notes.push(INCOMPLETE_NOTE);
 

@@ -591,3 +591,150 @@ describe("hiding giving", () => {
 		expect(fake.calls.filter((c) => c.url.pathname.endsWith("categories.json"))).toHaveLength(1);
 	});
 });
+
+describe("more data than one call can fetch", () => {
+	// Two services at two campuses in two categories every week. With two records to a page
+	// that's four requests a week, so a year is far more than the 40 one call may make.
+	const year = Array.from({ length: 53 }, (_, i) => 50 - i);
+	const busy = [...year, ...year.map((w) => w - 53)].flatMap((w) =>
+		[1, 2].flatMap((campus) =>
+			[10, 11].flatMap((category) => [sunday(w, campus, category, 1000 + w), saturday(w, campus, category, 1000 + w)]),
+		),
+	);
+	const weekTotal = (w: number) => 8 * (1000 + w);
+	function busyClient(input: Parameters<typeof fakeChurchMetrics>[0] = busy, pageSize = 2) {
+		const fake = fakeChurchMetrics(input, pageSize);
+		return { client: new ChurchMetricsClient({ email: "a@b.c", apiKey: "k", fetch: fake.fetch }), fake };
+	}
+
+	it("keeps the newest weeks of a long trend and says which weren't fetched", async () => {
+		const { client, fake } = busyClient();
+		const result = await weeklyTrend(client, { end_date: "2026-12-13", weeks: 52 });
+		const count = result.weeks.length;
+		expect(count).toBeGreaterThanOrEqual(5);
+		expect(count).toBeLessThan(52);
+		expect(fake.calls.length).toBeLessThanOrEqual(40);
+
+		// Every week shown is complete, and they run up to the newest.
+		expect(result.weeks.map((w) => w.week_reference)).toEqual(Array.from({ length: count }, (_, i) => 51 - count + i));
+		for (const week of result.weeks) expect(week.total).toBe(weekTotal(week.week_reference));
+		expect(result.first_weekend).toBe(sundayOfWeek(51 - count));
+		expect(result.last_weekend).toBe("2026-12-13");
+		expect(result.summary.weeks_with_data).toBe(count);
+		expect(result.summary.highest).toEqual({ weekend: "2026-12-13", total: weekTotal(50) });
+
+		const notes = result.notes!.join(" ");
+		expect(notes).toContain(`Not fetched: ${sundayOfWeek(-1)} to ${sundayOfWeek(50 - count)}.`);
+		expect(notes).not.toMatch(/No numbers for/);
+	});
+
+	it("still reports a week that was fetched but has no numbers", async () => {
+		const { client } = busyClient(busy.filter((r) => r.week_reference !== 49));
+		const result = await weeklyTrend(client, { end_date: "2026-12-13", weeks: 52 });
+		expect(result.weeks.at(-2)).toMatchObject({ week_reference: 49, total: null });
+		const notes = result.notes!.join(" ");
+		expect(notes).toContain(`No numbers for: ${sundayOfWeek(49)}.`);
+		expect(notes).toMatch(/Not fetched/);
+	});
+
+	it("fetches two years when there's room", async () => {
+		const { client, fake } = busyClient(busy, 100);
+		const result = await weeklyTrend(client, { end_date: "2026-12-13", weeks: 104 });
+		expect(result.weeks).toHaveLength(104);
+		for (const week of result.weeks) expect(week.total).toBe(weekTotal(week.week_reference));
+		expect((result.notes ?? []).join(" ")).not.toMatch(/Not fetched|incomplete/);
+		expect(fake.calls.length).toBeLessThanOrEqual(40);
+	});
+
+	it("compares two whole years when there's room", async () => {
+		const { client, fake } = busyClient(busy, 100);
+		const result = await comparePeriods(client, { start_date: sundayOfWeek(-2), end_date: "2026-12-13" });
+		expect(result.this_period.weekends).toBe(53);
+		expect(result.total.this_period.weeks_with_data).toBe(53);
+		expect(result.total.comparison_period.weeks_with_data).toBe(53);
+		expect(result.notes.join(" ")).not.toMatch(/Not fetched|incomplete/);
+		expect(fake.calls.length).toBeLessThanOrEqual(40);
+	});
+
+	it("gets every week even if Church Metrics leaves out the weeks at each end", async () => {
+		const fake = fakeChurchMetrics(busy, 100);
+		const exclusive = ((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = new URL(String(input));
+			const shift = (name: string, by: number) => {
+				if (url.searchParams.has(name)) url.searchParams.set(name, String(Number(url.searchParams.get(name)) + by));
+			};
+			// Only the first page: the fake's next-page links already carry the shifted weeks.
+			if (!url.searchParams.has("page")) {
+				shift("start_week", 1);
+				shift("end_week", -1);
+			}
+			return fake.fetch(url, init);
+		}) as typeof fetch;
+		const client = new ChurchMetricsClient({ email: "a@b.c", apiKey: "k", fetch: exclusive });
+		const result = await weeklyTrend(client, { end_date: "2026-12-13", weeks: 52 });
+		expect(result.weeks).toHaveLength(52);
+		for (const week of result.weeks) expect(week.total).toBe(weekTotal(week.week_reference));
+	});
+
+	it.each(["same_period_last_year", "previous_period"] as const)("drops the same weeks from both periods (%s)", async (compare_to) => {
+		const { client } = busyClient();
+		const result = await comparePeriods(client, { start_date: sundayOfWeek(1), end_date: "2026-12-13", compare_to });
+		const count = result.this_period.weekends;
+		expect(count).toBeGreaterThan(0);
+		expect(count).toBeLessThan(50);
+		expect(result.comparison_period.weekends).toBe(count);
+		expect(result.total.this_period.weeks_with_data).toBe(count);
+		expect(result.total.comparison_period.weeks_with_data).toBe(count);
+		expect(result.this_period.first_weekend).toBe(sundayOfWeek(51 - count));
+		const offset = compare_to === "previous_period" ? 50 : 52;
+		expect(result.comparison_period.first_weekend).toBe(sundayOfWeek(51 - count - offset));
+		expect(result.total.change).toBe(8 * offset);
+		expect(result.notes.join(" ")).toMatch(/Not fetched/);
+	});
+
+	it("leaves unfetched weeks out of ratios and goals", async () => {
+		const ratio = await calculateRatio(busyClient().client, {
+			numerator_category_ids: [11],
+			denominator_category_ids: [10],
+			end_date: "2026-12-13",
+			weeks: 52,
+		});
+		expect(ratio.weeks!.length).toBe(ratio.results[0].weeks_counted);
+		expect(ratio.weeks!.length).toBeLessThan(52);
+		expect(ratio.notes.join(" ")).toMatch(/Not fetched/);
+
+		const goals = { records: busy, projections: year.slice(0, 20).map((w) => projection(w, 1, 10, 100)) };
+		const progress = await goalProgress(busyClient(goals).client, { end_date: "2026-12-13", weeks: 52, category_ids: [10] });
+		const row = progress.by_campus[0];
+		expect(row.weeks_with_goal).toBeLessThan(20);
+		expect(row.weeks_compared).toBe(row.weeks_with_goal);
+		expect(progress.notes.join(" ")).toMatch(/Not fetched/);
+		expect(progress.notes.join(" ")).not.toMatch(/no numbers yet/);
+	});
+});
+
+describe("working out week numbers", () => {
+	it("uses other categories when the first one is never used", async () => {
+		const { client } = clientFor([sunday(49, 1, 11, 40), sunday(50, 1, 11, 50)]);
+		const result = await compareWeekends(client, { weekend_date: "2026-12-13" });
+		expect(result.week_reference).toBe(50);
+		expect(result.totals.this_weekend_all_reporting).toBe(50);
+		expect((result.notes ?? []).join(" ")).not.toMatch(/estimated/);
+	});
+
+	it("uses other campuses when the one asked about has no numbers", async () => {
+		const { client } = clientFor([sunday(50, 1, 10, 50)]);
+		const result = await weeklyTrend(client, { end_date: "2026-12-13", weeks: 4, campus_ids: [2] });
+		expect(result.weeks.at(-1)!.week_reference).toBe(50);
+		expect((result.notes ?? []).join(" ")).not.toMatch(/estimated/);
+	});
+
+	it("reads at most two pages for each look", async () => {
+		const many = Array.from({ length: 40 }, () => sunday(50, 1, 11, 5));
+		const fake = fakeChurchMetrics(many, 2);
+		const client = new ChurchMetricsClient({ email: "a@b.c", apiKey: "k", fetch: fake.fetch });
+		await compareWeekends(client, { weekend_date: "2026-12-13", category_ids: [10] });
+		const looks = fake.calls.filter((c) => c.url.searchParams.has("start_time") && !c.url.searchParams.has("category_id"));
+		expect(looks).toHaveLength(2);
+	});
+});

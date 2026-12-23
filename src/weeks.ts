@@ -58,26 +58,39 @@ export interface AnchorProbe {
 }
 
 export async function findAnchor(client: ChurchMetricsClient, probe: AnchorProbe): Promise<WeekAnchor> {
-	for (const sunday of [...new Set(probe.near)]) {
+	const near = [...new Set(probe.near)];
+	for (const sunday of near) {
 		const anchor = await anchorNear(client, sunday, probe);
 		if (anchor) return anchor;
+	}
+	// That category or campus may simply never be used. Week numbers are the same for the whole
+	// church, so any record will do.
+	if (probe.categoryId !== undefined || probe.campusId !== undefined) {
+		for (const sunday of near) {
+			const anchor = await anchorNear(client, sunday, {});
+			if (anchor) return anchor;
+		}
 	}
 	return ESTIMATED_ANCHOR;
 }
 
-// Looks at about three weekends of one category and lets each Saturday or Sunday record
+// Looks at about three weekends and lets each Saturday or Sunday record
 // vote for how week numbers line up with dates.
 async function anchorNear(
 	client: ChurchMetricsClient,
 	sunday: string,
-	probe: AnchorProbe,
+	filter: Pick<AnchorProbe, "categoryId" | "campusId">,
 ): Promise<WeekAnchor | null> {
-	const { items } = await client.listRecords({
-		start_time: `${addDays(sunday, -16)}T00:00:00Z`,
-		end_time: `${addDays(sunday, 2)}T00:00:00Z`,
-		category_id: probe.categoryId,
-		campus_id: probe.campusId,
-	});
+	const { items } = await client.listRecords(
+		{
+			start_time: `${addDays(sunday, -16)}T00:00:00Z`,
+			end_time: `${addDays(sunday, 2)}T00:00:00Z`,
+			category_id: filter.categoryId,
+			campus_id: filter.campusId,
+		},
+		// A sample is enough to line up the week numbers.
+		{ maxPages: 2 },
+	);
 	const votes = new Map<string, { count: number; week: number; sunday: string }>();
 	for (const record of items) {
 		const local = toLocal(record.service_date_time, record.service_timezone ?? record.campus?.timezone);
