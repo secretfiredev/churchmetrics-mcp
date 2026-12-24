@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome. New tools should stay read-only. For anything big, [open an issue](https://github.com/secretfiredev/churchmetrics-mcp/issues) first so we can agree on it. See the [road to 1.0](README.md#road-to-10) for what's planned.
+Contributions are welcome. New tools should stay read-only for now; optional writing is planned for after 1.0. For anything big, [open an issue](https://github.com/secretfiredev/churchmetrics-mcp/issues) first so we can agree on it. See the [road to 1.0](README.md#road-to-10) for what's planned.
 
 ## Running it locally
 

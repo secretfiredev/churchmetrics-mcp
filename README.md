@@ -122,9 +122,13 @@ Version 1.0 will mean you can rely on this server: its numbers have been proven 
 - [ ] **A built-in weekly report.** The report instructions come with the server, so you don't have to copy them from the setup guide.
 - [ ] **A setup checker.** A page that tells you what's missing and whether your Church Metrics key works.
 
+**After 1.0**
+
+- [ ] **Optional writing.** Let the people you choose enter weekend numbers and service notes, or correct a wrong one, by asking Claude. It will be off unless your church turns it on, and you'll see each change and approve it before it's saved. Until then, this server stays read-only.
+
 **Not planned**
 
-- Adding or changing anything in Church Metrics. This server will stay read-only.
+- Deleting anything in Church Metrics, or changing its campuses, categories, service times or users. Those stay in Church Metrics itself.
 - A shared server run by Secret Fire. Each church keeps its own copy and its own key.
 
 Want something that isn't here, or willing to test it at your church? [Open an issue](https://github.com/secretfiredev/churchmetrics-mcp/issues). Issues are public, so leave out API keys and anything private.
